@@ -934,6 +934,32 @@ with right_panel:
     with st.container(border=True):
         st.write(tr("Subtitle Settings"))
         params.subtitle_enabled = st.checkbox(tr("Enable Subtitles"), value=True)
+
+        subtitle_providers = ["edge", "whisper", "whisper_subtitles"]
+        saved_subtitle_provider = config.app.get("subtitle_provider", "edge").strip().lower()
+        saved_provider_index = 0
+        if saved_subtitle_provider in subtitle_providers:
+            saved_provider_index = subtitle_providers.index(saved_subtitle_provider)
+        subtitle_provider = st.selectbox(
+            tr("Subtitle Provider"),
+            options=subtitle_providers,
+            index=saved_provider_index,
+        )
+        config.app["subtitle_provider"] = subtitle_provider
+
+        if subtitle_provider == "whisper_subtitles":
+            subtitle_presets = ["social", "dilan", "traditional", "karaoke"]
+            saved_preset = str(config.whisper_subtitles.get("preset", "social")).strip().lower()
+            saved_preset_index = 0
+            if saved_preset in subtitle_presets:
+                saved_preset_index = subtitle_presets.index(saved_preset)
+            subtitle_preset = st.selectbox(
+                tr("Subtitle Style"),
+                options=subtitle_presets,
+                index=saved_preset_index,
+            )
+            config.whisper_subtitles["preset"] = subtitle_preset
+
         font_names = get_all_fonts()
         saved_font_name = config.ui.get("font_name", "MicrosoftYaHeiBold.ttc")
         saved_font_name_index = 0
