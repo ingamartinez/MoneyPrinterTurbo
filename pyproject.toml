@@ -37,6 +37,12 @@ dependencies = [
 g4f = [
     "g4f==0.5.2.2",
 ]
+# Local, offline TTS via Kokoro. Pulls torch, so it is opt-in:
+#   uv sync --extra local-tts   (and `brew install espeak-ng` for the G2P backend)
+local-tts = [
+    "kokoro>=0.9.4",
+    "soundfile>=0.12.1",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]

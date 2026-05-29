@@ -164,6 +164,12 @@ litellm_model_name = "openai/gpt-4o-mini"
 # If empty, the subtitle will not be generated
 subtitle_provider = "edge"
 
+# Local TTS (Kokoro) needs no API key. Select "Kokoro TTS (Local)" in the
+# WebUI and pick a voice; the language is derived from the voice id.
+# Install with: uv sync --extra local-tts  (and `brew install espeak-ng`).
+# Kokoro emits no word boundaries, so set subtitle_provider = "whisper"
+# when using it, otherwise subtitles will have no accurate timing.
+
 #
 # ImageMagick
 #
