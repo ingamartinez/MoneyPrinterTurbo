@@ -111,6 +111,35 @@ def get_gemini_voices() -> list[str]:
     ]
 
 
+def get_kokoro_voices() -> list[str]:
+    """
+    Return the built-in local Kokoro voices.
+
+    Format: ["kokoro:af_heart-Female", "kokoro:em_alex-Male", ...]
+
+    The first character of each voice id encodes the language/accent
+    (a=American English, b=British English, e=Spanish), which is also
+    the ``lang_code`` Kokoro's pipeline expects. Spanish voices exist but
+    are trained on less data than English, so quality is lower.
+    """
+    voices_with_gender = [
+        # American English
+        ("af_heart", "Female"),
+        ("af_bella", "Female"),
+        ("af_nicole", "Female"),
+        ("am_adam", "Male"),
+        ("am_michael", "Male"),
+        # British English
+        ("bf_emma", "Female"),
+        ("bm_george", "Male"),
+        # Spanish
+        ("ef_dora", "Female"),
+        ("em_alex", "Male"),
+        ("em_santa", "Male"),
+    ]
+    return [f"kokoro:{voice}-{gender}" for voice, gender in voices_with_gender]
+
+
 def get_all_azure_voices(filter_locals=None) -> list[str]:
     azure_voices_str = """
 Name: af-ZA-AdriNeural
@@ -1151,6 +1180,11 @@ def is_gemini_voice(voice_name: str):
     return voice_name.startswith("gemini:")
 
 
+def is_kokoro_voice(voice_name: str):
+    """Check whether the voice is a local Kokoro voice."""
+    return voice_name.startswith("kokoro:")
+
+
 def tts(
     text: str,
     voice_name: str,
@@ -1188,6 +1222,15 @@ def tts(
             return gemini_tts(text, voice, voice_rate, voice_file, voice_volume)
         else:
             logger.error(f"Invalid gemini voice name format: {voice_name}")
+            return None
+    elif is_kokoro_voice(voice_name):
+        # format: kokoro:voice-Gender (gender suffix already stripped by parse_voice_name)
+        parts = voice_name.split(":")
+        if len(parts) >= 2:
+            voice = parts[1].split("-")[0]  # "ef_dora-Female" -> "ef_dora"
+            return kokoro_tts(text, voice, voice_rate, voice_file, voice_volume)
+        else:
+            logger.error(f"Invalid kokoro voice name format: {voice_name}")
             return None
     return azure_tts_v1(text, voice_name, voice_rate, voice_file)
 
@@ -1869,6 +1912,94 @@ def gemini_tts(
         return None
     except Exception as e:
         logger.error(f"Gemini TTS failed, error: {str(e)}")
+        return None
+
+
+def kokoro_tts(
+    text: str,
+    voice_name: str,
+    voice_rate: float,
+    voice_file: str,
+    voice_volume: float = 1.0,
+) -> Union[SubMaker, None]:
+    """
+    Generate speech locally with Kokoro (no network calls).
+
+    Args:
+        text: text to synthesize
+        voice_name: Kokoro voice id, e.g. "af_heart" or "ef_dora"
+        voice_rate: playback speed multiplier (1.0 = normal)
+        voice_file: output audio path (.mp3)
+        voice_volume: linear volume multiplier (1.0 = unchanged)
+
+    Returns:
+        A SubMaker covering the full audio, or None on failure.
+
+    Like Gemini/SiliconFlow, Kokoro does not emit per-word boundary
+    events, so a single full-text cue is returned and accurate subtitle
+    timing must come from ``subtitle_provider = whisper``.
+    """
+    import io
+    import math
+
+    try:
+        import numpy as np
+        import soundfile as sf
+        from pydub import AudioSegment
+        from kokoro import KPipeline
+    except ImportError as e:
+        logger.error(
+            f"Missing package for Kokoro TTS: {str(e)}. "
+            f"Install with: pip install kokoro soundfile  (and `brew install espeak-ng`)"
+        )
+        return None
+
+    _configure_pydub_ffmpeg(AudioSegment)
+
+    try:
+        # Kokoro encodes the language/accent in the first char of the voice id.
+        lang_code = voice_name[0]
+        speed = voice_rate if voice_rate and voice_rate > 0 else 1.0
+
+        logger.info(f"start, kokoro voice: {voice_name}, lang_code: {lang_code}, speed: {speed}")
+        pipeline = KPipeline(lang_code=lang_code)
+
+        chunks = []
+        for _, _, audio in pipeline(text, voice=voice_name, speed=speed):
+            if audio is None:
+                continue
+            arr = audio.detach().cpu().numpy() if hasattr(audio, "detach") else np.asarray(audio)
+            chunks.append(arr)
+
+        if not chunks:
+            logger.error("Kokoro produced no audio")
+            return None
+
+        samples = np.concatenate(chunks)
+
+        # Kokoro outputs 24kHz float audio; round-trip through WAV into pydub
+        # so we can apply volume and export the .mp3 the pipeline expects.
+        buf = io.BytesIO()
+        sf.write(buf, samples, 24000, format="WAV")
+        buf.seek(0)
+        audio_segment = AudioSegment.from_file(buf, format="wav")
+
+        if voice_volume and voice_volume > 0 and voice_volume != 1.0:
+            audio_segment = audio_segment.apply_gain(20 * math.log10(voice_volume))
+
+        audio_segment.export(voice_file, format="mp3")
+        logger.info(f"completed, output file: {voice_file}")
+
+        sub_maker = ensure_legacy_submaker_fields(SubMaker())
+        audio_duration = len(audio_segment) / 1000.0
+        return populate_legacy_submaker_with_full_text(
+            sub_maker=sub_maker,
+            text=text,
+            audio_duration_seconds=audio_duration,
+        )
+
+    except Exception as e:
+        logger.error(f"Kokoro TTS failed, error: {str(e)}")
         return None
 
 

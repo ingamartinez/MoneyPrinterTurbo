@@ -691,6 +691,7 @@ with middle_panel:
             ("azure-tts-v2", "Azure TTS V2"),
             ("siliconflow", "SiliconFlow TTS"),
             ("gemini-tts", "Google Gemini TTS"),
+            ("kokoro", "Kokoro TTS (Local)"),
         ]
 
         # 获取保存的TTS服务器，默认为v1
@@ -720,6 +721,9 @@ with middle_panel:
         elif selected_tts_server == "gemini-tts":
             # 获取Gemini TTS的声音列表
             filtered_voices = voice.get_gemini_voices()
+        elif selected_tts_server == "kokoro":
+            # Local Kokoro voices (no network, no API key)
+            filtered_voices = voice.get_kokoro_voices()
         else:
             # 获取Azure的声音列表
             all_voices = voice.get_all_azure_voices(filter_locals=None)
