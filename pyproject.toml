@@ -43,6 +43,19 @@ local-tts = [
     "kokoro>=0.9.4",
     "soundfile>=0.12.1",
 ]
+# Local subtitle generation via the whisper-subtitles engine (whisper.cpp +
+# style-preset chunker). Opt-in; also needs `whisper-cli` on PATH and the
+# ggml models downloaded (see whisper-subtitles/scripts/setup.sh):
+#   uv sync --extra local-subtitles
+local-subtitles = [
+    "whisper-subtitles",
+]
+
+[tool.uv.sources]
+# Local sibling checkout for co-development. Switch to a git URL for
+# portable/CI installs, e.g.:
+#   whisper-subtitles = { git = "https://github.com/ingamartinez/whisper-subtitles" }
+whisper-subtitles = { path = "../whisper-subtitles", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]

@@ -160,7 +160,9 @@ modelscope_model_name = "Qwen/Qwen3-32B"
 #           "gemini/gemini-2.5-flash", "ollama/llama3"
 litellm_model_name = "openai/gpt-4o-mini"
 
-# Subtitle Provider, "edge" or "whisper"
+# Subtitle Provider, "edge", "whisper", or "whisper_subtitles"
+# - whisper: bundled faster-whisper
+# - whisper_subtitles: local whisper.cpp engine with style presets (see [whisper_subtitles])
 # If empty, the subtitle will not be generated
 subtitle_provider = "edge"
 
@@ -255,6 +257,26 @@ model_size = "large-v3"
 # if you want to use GPU, set device="cuda"
 device = "CPU"
 compute_type = "int8"
+
+
+[whisper_subtitles]
+# Only effective when subtitle_provider = "whisper_subtitles".
+# Uses the local whisper-subtitles engine (whisper.cpp + preset chunker).
+# Requires: uv sync --extra local-subtitles, `whisper-cli` on PATH, and the
+# ggml models present (run whisper-subtitles/scripts/setup.sh).
+
+# Chunking style: "social" (Reels/TikTok), "traditional", "karaoke", "dilan"
+preset = "social"
+# Whisper model: "turbo" (fast, default) or "large-v3" (max quality)
+model = "turbo"
+# ISO language code (es, en, ...). Leave empty to auto-detect.
+language = ""
+# Voice Activity Detection — more accurate timestamps around silence.
+vad = true
+# Directory holding the ggml-*.bin model files. Point this at your
+# whisper-subtitles checkout's models dir, e.g. "/Users/you/projects/whisper-subtitles/models".
+# Empty defaults to "<MoneyPrinterTurbo>/models".
+models_dir = ""
 
 
 [proxy]

@@ -148,6 +148,17 @@ def generate_subtitle(task_id, params, video_script, sub_maker, audio_file):
             subtitle_fallback = True
             logger.warning("subtitle file not found, fallback to whisper")
 
+    if subtitle_provider == "whisper_subtitles":
+        subtitle.create_with_whisper_subtitles(
+            audio_file=audio_file, subtitle_file=subtitle_path
+        )
+        if os.path.exists(subtitle_path):
+            logger.info("\n\n## correcting subtitle")
+            subtitle.correct(subtitle_file=subtitle_path, video_script=video_script)
+        else:
+            subtitle_fallback = True
+            logger.warning("whisper_subtitles produced no file, fallback to whisper")
+
     if subtitle_provider == "whisper" or subtitle_fallback:
         subtitle.create(audio_file=audio_file, subtitle_file=subtitle_path)
         logger.info("\n\n## correcting subtitle")

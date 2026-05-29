@@ -142,6 +142,87 @@ def create(audio_file, subtitle_file: str = ""):
     logger.info(f"subtitle file created: {subtitle_file}")
 
 
+_WHISPER_SUBTITLES_MODEL_FILES = {
+    "turbo": "ggml-large-v3-turbo.bin",
+    "large-v3": "ggml-large-v3.bin",
+}
+
+
+def create_with_whisper_subtitles(audio_file, subtitle_file: str = ""):
+    """
+    Generate subtitles using the local whisper-subtitles engine (whisper.cpp).
+
+    Unlike the bundled faster-whisper path, this uses the user's
+    whisper-subtitles package: a whisper.cpp transcription plus a
+    smarter chunker with style presets (traditional/social/karaoke).
+    The "social" preset is tuned for vertical short-form video.
+
+    Requires whisper-subtitles installed (uv sync --extra local-subtitles),
+    `whisper-cli` on PATH, and the ggml model files present in models_dir.
+    Returns the subtitle path on success, or "" on failure.
+    """
+    try:
+        import tempfile
+        from pathlib import Path
+
+        from whisper_subtitles.audio import extract_audio
+        from whisper_subtitles.chunker import chunk_words
+        from whisper_subtitles.presets import PRESETS
+        from whisper_subtitles.srt import write_srt
+        from whisper_subtitles.transcribe import transcribe as ws_transcribe
+    except ImportError as e:
+        logger.error(
+            f"whisper-subtitles not available: {e}. "
+            f"Install with: uv sync --extra local-subtitles"
+        )
+        return ""
+
+    cfg = config.whisper_subtitles
+    preset_name = str(cfg.get("preset", "social")).strip().lower()
+    language = str(cfg.get("language", "")).strip() or None
+    vad = bool(cfg.get("vad", True))
+    model_key = str(cfg.get("model", "turbo")).strip().lower()
+    models_dir = str(cfg.get("models_dir", "")).strip() or f"{utils.root_dir()}/models"
+
+    if preset_name not in PRESETS:
+        logger.warning(f"unknown whisper-subtitles preset '{preset_name}', using 'social'")
+        preset_name = "social"
+
+    model_filename = _WHISPER_SUBTITLES_MODEL_FILES.get(model_key)
+    if not model_filename:
+        logger.warning(f"unknown model '{model_key}', using 'turbo'")
+        model_filename = _WHISPER_SUBTITLES_MODEL_FILES["turbo"]
+
+    model_path = Path(models_dir) / model_filename
+    if not model_path.exists():
+        logger.error(
+            f"whisper-subtitles model not found at {model_path}. "
+            f"Run whisper-subtitles/scripts/setup.sh or set [whisper_subtitles].models_dir."
+        )
+        return ""
+
+    if not subtitle_file:
+        subtitle_file = f"{audio_file}.srt"
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="mpt-whisper-subs-") as tmp:
+            # extract_audio runs ffmpeg, which reads the .mp3 audio fine.
+            wav_path = extract_audio(Path(audio_file), Path(tmp))
+            transcription = ws_transcribe(wav_path, model_path, language, vad=vad)
+
+        logger.info(
+            f"whisper-subtitles: detected '{transcription.language}', "
+            f"{len(transcription.words)} words, preset={preset_name}"
+        )
+        cues = chunk_words(transcription.words, PRESETS[preset_name])
+        write_srt(cues, Path(subtitle_file))
+        logger.info(f"subtitle file created: {subtitle_file} ({len(cues)} cues)")
+        return subtitle_file
+    except Exception as e:
+        logger.error(f"whisper-subtitles transcription failed: {e}")
+        return ""
+
+
 def file_to_subtitles(filename):
     if not filename or not os.path.isfile(filename):
         return []
